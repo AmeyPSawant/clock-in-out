@@ -1,40 +1,31 @@
-// Clock in / clock out -> "Timesheet" tab.
+// Clock in / clock out -> "Timesheet" tab, with a total per physical timesheet on a "Totals" tab.
 // Paste into Extensions > Apps Script inside the workbook.
 const PIN = 'change-me'; // must match the PIN you type on the site
 const TAB = 'Timesheet';
+const TOTALS = 'Totals';
 const AUTO_OUT_HOURS = 13; // forgot to clock out? the shift closes itself after this many hours
+const ANCHOR = Date.UTC(2026, 10, 30) / 86400000; // Monday 11/30/2026: first day of a two-week physical timesheet
 
-// Run once (safe to run again): creates the Timesheet tab and the 10-minute auto clock-out timer.
+// Run once (safe to run again): builds the tabs and the 10-minute auto clock-out timer.
 function setup() {
   sheet_();
+  total_(period_(new Date()));
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'autoClockOut')
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('autoClockOut').timeBased().everyMinutes(10).create();
 }
 
-// Closes any open shift older than AUTO_OUT_HOURS, at exactly that length, and flags the row.
-function autoClockOut() {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const sh = sheet_();
-    const n = sh.getLastRow();
-    if (n < 2) return;
-    const limit = AUTO_OUT_HOURS * 3600000;
-    const now = Date.now();
-    sh.getRange(2, 2, n - 1, 2).getValues().forEach((r, i) => {
-      if (r[0] !== '' && r[1] === '' && now - r[0].getTime() >= limit) {
-        const row = i + 2;
-        const note = sh.getRange(row, 5);
-        sh.getRange(row, 3).setValue(new Date(r[0].getTime() + limit));
-        note.setValue((note.getValue() ? note.getValue() + ' | ' : '') + 'Automatic Clock Out - adjust times');
-        sh.getRange(row, 3, 1, 3).setBackground('#fff4cc');
-      }
-    });
-  } finally {
-    lock.releaseLock();
-  }
+// Writes a sample 11 PM to 7 AM shift so you can check the layout. Delete the rows afterwards.
+function testSplit() {
+  const sh = sheet_();
+  const midnight = Utilities.parseDate(Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'), tz_(), 'yyyy-MM-dd').getTime();
+  const start = new Date(midnight - 3600000);
+  const label = period_(start);
+  total_(label);
+  const r = sh.getLastRow() + 1;
+  sh.appendRow(rowValues_(r, start, label));
+  closeShift_(sh, r, new Date(midnight + 7 * 3600000));
 }
 
 function doGet(e) { return json_(handle_({ action: 'status', pin: e.parameter.pin })); }
@@ -49,33 +40,106 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+function tz_() { return SpreadsheetApp.getActive().getSpreadsheetTimeZone(); }
+
+function dayKey_(d) { return Utilities.formatDate(d, tz_(), 'yyyy-MM-dd'); }
+
+// 12:00 AM after the given moment, in the sheet's time zone.
+function nextMidnight_(d) {
+  const p = dayKey_(d).split('-').map(Number);
+  const next = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10);
+  return Utilities.parseDate(next, tz_(), 'yyyy-MM-dd');
+}
+
+// Label of the two-week physical timesheet (Monday to Sunday) that a date falls in, e.g. "11/30 to 12/13".
+function period_(d) {
+  const p = dayKey_(d).split('-').map(Number);
+  const day = Date.UTC(p[0], p[1] - 1, p[2]) / 86400000;
+  const start = ANCHOR + 14 * Math.floor((day - ANCHOR) / 14);
+  const md = n => { const x = new Date(n * 86400000); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); };
+  return md(start) + ' to ' + md(start + 13);
+}
+
 function sheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(TAB);
+  if (sh && sh.getLastRow() > 0 && sh.getRange('B1').getValue() !== 'Weekday') {
+    // earlier layout: keep its data under a new name and start fresh
+    sh.setName(TAB + ' (old ' + Utilities.formatDate(new Date(), tz_(), 'MMdd-HHmm') + ')');
+    sh = null;
+  }
   if (!sh) sh = ss.insertSheet(TAB);
   if (sh.getLastRow() === 0) {
-    sh.getRange(1, 1, 1, 5).setValues([['Shift date', 'Clock in', 'Clock out', 'Hours', 'Note']]).setFontWeight('bold');
+    sh.getRange(1, 1, 1, 7).setValues([['Shift date', 'Weekday', 'Clock in', 'Clock out', 'Hours', 'Timesheet', 'Note']]).setFontWeight('bold');
     sh.setFrozenRows(1);
-    sh.getRange('A:A').setNumberFormat('ddd, mmm d');
-    sh.getRange('B:C').setNumberFormat('mmm d, h:mm AM/PM');
-    sh.getRange('D:D').setNumberFormat('0.00');
-    sh.setColumnWidths(1, 4, 150);
+    sh.getRange('A:A').setNumberFormat('mm/dd/yyyy');
+    sh.getRange('C:D').setNumberFormat('h:mm AM/PM');
+    sh.getRange('E:E').setNumberFormat('[h]:mm');
+    sh.setColumnWidths(1, 6, 110);
+    sh.setColumnWidth(7, 260);
   }
   return sh;
+}
+
+// Makes sure the Totals tab has a row (hh:mm sum) for this timesheet.
+function total_(label) {
+  const ss = SpreadsheetApp.getActive();
+  let t = ss.getSheetByName(TOTALS);
+  if (!t) {
+    t = ss.insertSheet(TOTALS);
+    t.getRange(1, 1, 1, 2).setValues([['Timesheet', 'Total hours']]).setFontWeight('bold');
+    t.setFrozenRows(1);
+    t.setColumnWidths(1, 2, 140);
+    t.getRange('B:B').setNumberFormat('[h]:mm');
+  }
+  const n = t.getLastRow();
+  const labels = n > 1 ? t.getRange(2, 1, n - 1, 1).getValues().map(r => r[0]) : [];
+  if (labels.indexOf(label) === -1) {
+    t.appendRow([label, '=SUMIF(' + TAB + '!F:F,A' + (n + 1) + ',' + TAB + '!E:E)']);
+  }
+}
+
+function rowValues_(r, clockIn, label) {
+  return ['=INT(C' + r + ')', '=TEXT(A' + r + ',"ddd")', clockIn, '', '=IF(D' + r + '="","",D' + r + '-C' + r + ')', label, ''];
 }
 
 // Last row with a clock in but no clock out (an open shift), or 0.
 function openRow_(sh) {
   const n = sh.getLastRow();
   if (n < 2) return 0;
-  const v = sh.getRange(2, 2, n - 1, 2).getValues();
+  const v = sh.getRange(2, 3, n - 1, 2).getValues();
   for (let i = v.length - 1; i >= 0; i--) {
     if (v[i][0] !== '' && v[i][1] === '') return i + 2;
   }
   return 0;
 }
 
-function since_(sh, row) { return sh.getRange(row, 2).getValue().getTime(); }
+function since_(sh, row) { return sh.getRange(row, 3).getValue().getTime(); }
+
+// Closes the open row at `end`. If the shift crosses 12:00 AM, each date gets its own row,
+// and every row keeps the timesheet of the day the shift started. Returns the last row used.
+function closeShift_(sh, row, end, note) {
+  const label = sh.getRange(row, 6).getValue();
+  let r = row;
+  let cur = sh.getRange(row, 3).getValue();
+  for (;;) {
+    const mid = nextMidnight_(cur);
+    if (mid >= end) { sh.getRange(r, 4).setValue(end); break; }
+    sh.getRange(r, 4).setValue(mid);
+    r = sh.getLastRow() + 1;
+    sh.appendRow(rowValues_(r, mid, label));
+    cur = mid;
+  }
+  if (note) {
+    const c = sh.getRange(r, 7);
+    c.setValue((c.getValue() ? c.getValue() + ' | ' : '') + note);
+  }
+  return r;
+}
+
+function open_(sh, row, error) {
+  return { state: 'in', since: since_(sh, row), ts: sh.getRange(row, 6).getValue(), error: error };
+}
 
 function handle_(req) {
   if (req.pin !== PIN) return { error: 'Wrong PIN' };
@@ -87,25 +151,45 @@ function handle_(req) {
     const now = new Date(); // server time, so the phone clock never matters
 
     if (req.action === 'in') {
-      if (row) return { state: 'in', since: since_(sh, row), error: 'Already clocked in' };
+      if (row) return open_(sh, row, 'Already clocked in');
+      const label = period_(now);
+      total_(label);
       const r = sh.getLastRow() + 1;
-      sh.appendRow([
-        '=INT(B' + r + ')',                                        // Shift date = day the shift started
-        now,                                                       // Clock in (full date and time)
-        '',
-        '=IF(C' + r + '="","",ROUND((C' + r + '-B' + r + ')*24,2))' // Hours
-      ]);
-      return { state: 'in', since: now.getTime() };
+      sh.appendRow(rowValues_(r, now, label));
+      return { state: 'in', since: now.getTime(), ts: label };
     }
 
     if (req.action === 'out') {
       if (!row) return { state: 'out', error: 'Not clocked in' };
       const start = since_(sh, row);
-      sh.getRange(row, 3).setValue(now); // lands on the next calendar day for night shifts
-      return { state: 'out', at: now.getTime(), hours: Math.round((now.getTime() - start) / 36000) / 100 };
+      closeShift_(sh, row, now);
+      return { state: 'out', at: now.getTime(), minutes: Math.round((now.getTime() - start) / 60000) };
     }
 
-    return row ? { state: 'in', since: since_(sh, row) } : { state: 'out' };
+    return row ? open_(sh, row) : { state: 'out' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Closes any open shift older than AUTO_OUT_HOURS, at exactly that length, and flags the rows.
+function autoClockOut() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sh = sheet_();
+    const n = sh.getLastRow();
+    if (n < 2) return;
+    const limit = AUTO_OUT_HOURS * 3600000;
+    const now = Date.now();
+    const v = sh.getRange(2, 3, n - 1, 2).getValues();
+    for (let i = 0; i < v.length; i++) {
+      if (v[i][0] !== '' && v[i][1] === '' && now - v[i][0].getTime() >= limit) {
+        const row = i + 2;
+        const last = closeShift_(sh, row, new Date(v[i][0].getTime() + limit), 'Automatic Clock Out - adjust times');
+        sh.getRange(row, 1, last - row + 1, 7).setBackground('#fff4cc');
+      }
+    }
   } finally {
     lock.releaseLock();
   }
