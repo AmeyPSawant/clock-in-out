@@ -1,6 +1,6 @@
 // Clock in / clock out -> "Timesheet" tab, with a total per physical timesheet on a "Totals" tab.
 // Paste into Extensions > Apps Script inside the workbook.
-const PIN = 'change-me'; // must match the PIN you type on the site
+const PIN = PropertiesService.getScriptProperties().getProperty('PIN'); // Project Settings > Script properties > PIN
 const TAB = 'Timesheet';
 const TOTALS = 'Totals';
 const AUTO_OUT_HOURS = 13; // forgot to clock out? the shift closes itself after this many hours
@@ -28,16 +28,26 @@ function testSplit() {
   closeShift_(sh, r, new Date(midnight + 7 * 3600000));
 }
 
-function doGet(e) { return json_(handle_({ action: 'status', pin: e.parameter.pin })); }
+function doGet(e) { return respond_({ action: 'status', pin: e.parameter.pin }); }
 
 function doPost(e) {
   let req = {};
   try { req = JSON.parse(e.postData.contents); } catch (err) {}
-  return json_(handle_(req));
+  return respond_(req);
 }
 
-function json_(o) {
+// Every reply also carries the reminder ticks, so all devices see the same ones.
+function respond_(req) {
+  const o = handle_(req);
+  if (o.error !== 'Wrong PIN') o.ticks = ticks_();
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function ticks_() {
+  const all = PropertiesService.getScriptProperties().getProperties();
+  const o = {};
+  Object.keys(all).filter(k => k.indexOf('tick-') === 0).forEach(k => { o[k] = all[k]; });
+  return o;
 }
 
 function tz_() { return SpreadsheetApp.getActive().getSpreadsheetTimeZone(); }
@@ -142,7 +152,16 @@ function open_(sh, row, error) {
 }
 
 function handle_(req) {
-  if (req.pin !== PIN) return { error: 'Wrong PIN' };
+  if (!PIN || req.pin !== PIN) return { error: 'Wrong PIN' };
+
+  if (req.action === 'tick') { // timesheet reminder tick, shared by every device
+    if (/^tick-\d+$/.test(req.key)) {
+      const props = PropertiesService.getScriptProperties();
+      if (req.day) props.setProperty(req.key, String(req.day).slice(0, 12)); else props.deleteProperty(req.key);
+    }
+    return {};
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -162,8 +181,9 @@ function handle_(req) {
     if (req.action === 'out') {
       if (!row) return { state: 'out', error: 'Not clocked in' };
       const start = since_(sh, row);
+      const ts = sh.getRange(row, 6).getValue();
       closeShift_(sh, row, now);
-      return { state: 'out', at: now.getTime(), minutes: Math.round((now.getTime() - start) / 60000) };
+      return { state: 'out', since: start, at: now.getTime(), ts: ts };
     }
 
     return row ? open_(sh, row) : { state: 'out' };

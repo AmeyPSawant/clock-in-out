@@ -1,308 +1,159 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <title>Time clock</title>
-    <style>
-      :root {
-        --bg: #f4f5f6;
-        --ink: #14171a;
-        --muted: #6b7280;
-        --line: #c9cdd2;
-        --on: #2f7d5b;
-        color-scheme: light dark;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #0f1113;
-          --ink: #eceef0;
-          --muted: #8a9099;
-          --line: #34393f;
-          --on: #5fbf92;
-        }
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font:
-          16px/1.4 system-ui,
-          -apple-system,
-          "Segoe UI",
-          Roboto,
-          sans-serif;
-      }
-      main {
-        max-width: 440px;
-        min-height: 100dvh;
-        margin: 0 auto;
-        padding: max(28px, env(safe-area-inset-top)) 20px
-          max(24px, env(safe-area-inset-bottom));
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-      #clock {
-        display: block;
-        font-size: 4.5rem;
-        font-weight: 300;
-        letter-spacing: -0.03em;
-        line-height: 1;
-        font-variant-numeric: tabular-nums;
-      }
-      #status {
-        margin: 12px 0 4px;
-        min-height: 2.8em;
-        color: var(--muted);
-      }
-      #status.on::before {
-        content: "";
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        margin-right: 8px;
-        border-radius: 50%;
-        background: var(--on);
-      }
-      #remind {
-        display: flex;
-        gap: 12px;
-        align-items: flex-start;
-        padding: 14px 16px;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        cursor: pointer;
-      }
-      #remind[hidden] {
-        display: none;
-      }
-      #remind input {
-        flex: none;
-        width: 22px;
-        height: 22px;
-        margin: 1px 0 0;
-        accent-color: var(--ink);
-      }
-      #remind b {
-        display: block;
-        font-weight: 500;
-      }
-      #remind small {
-        display: block;
-        margin-top: 2px;
-        color: var(--muted);
-        font-size: 0.9rem;
-      }
-      button {
-        flex: 1;
-        min-height: 140px;
-        border: 2px solid var(--ink);
-        border-radius: 20px;
-        background: transparent;
-        color: var(--ink);
-        font: inherit;
-        font-size: 1.5rem;
-        font-weight: 500;
-        cursor: pointer;
-      }
-      #in {
-        background: var(--ink);
-        color: var(--bg);
-      }
-      button:active:not(:disabled) {
-        transform: scale(0.985);
-      }
-      button:disabled {
-        opacity: 0.3;
-        cursor: default;
-      }
-      button:focus-visible,
-      #remind:focus-within {
-        outline: 3px solid var(--on);
-        outline-offset: 3px;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        button:active {
-          transform: none;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <main>
-      <header>
-        <time id="clock"></time>
-        <p id="status" aria-live="polite"></p>
-      </header>
-      <label id="remind" hidden>
-        <input type="checkbox" id="got" />
-        <span><b>Get your new timesheet</b><small id="dates"></small></span>
-      </label>
-      <button id="in">Clock in</button>
-      <button id="out">Clock out</button>
-    </main>
-    <script>
-      const API =
-        "https://script.google.com/macros/s/AKfycbwAPs9NO7pSMm5imzdAyELrRrUVEhzaYZTKUU0PxS8fC0EqiAELaWe0T_KQun7mvIGL/exec"; // Apps Script web app URL (see README)
-      const ANCHOR = Date.UTC(2026, 10, 30) / 864e5; // Monday 11/30/2026: first day of a two-week physical timesheet
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Time clock</title>
+<style>
+:root{--bg:#f4f5f6;--ink:#14171a;--muted:#6b7280;--line:#c9cdd2;--on:#2f7d5b;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1113;--ink:#eceef0;--muted:#8a9099;--line:#34393f;--on:#5fbf92}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:440px;min-height:100dvh;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:16px}
+#clock{display:block;font-size:4.5rem;font-weight:300;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
+#status{margin:12px 0 4px;min-height:4.2em;white-space:pre-line;color:var(--muted)}
+#status.on::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--on)}
+#remind{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--line);border-radius:14px;cursor:pointer}
+#remind[hidden]{display:none}
+#remind input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--ink)}
+#remind b{display:block;font-weight:500}
+#remind small{display:block;margin-top:2px;color:var(--muted);font-size:.9rem}
+button{flex:1;min-height:140px;border:2px solid var(--ink);border-radius:20px;background:transparent;color:var(--ink);font:inherit;font-size:1.5rem;font-weight:500;cursor:pointer}
+#in{background:var(--ink);color:var(--bg)}
+button:active:not(:disabled){transform:scale(.985)}
+button:disabled{opacity:.3;cursor:default}
+button:focus-visible,#remind:focus-within{outline:3px solid var(--on);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){button:active{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <time id="clock"></time>
+    <p id="status" aria-live="polite"></p>
+  </header>
+  <label id="remind" hidden>
+    <input type="checkbox" id="got">
+    <span><b>Get your new timesheet</b><small id="dates"></small></span>
+  </label>
+  <button id="in" disabled>Clock in</button>
+  <button id="out" disabled>Clock out</button>
+</main>
+<script src="config.js"></script>
+<script>
+const ANCHOR = Date.UTC(2026, 10, 30) / 864e5; // Monday 11/30/2026: first day of a two-week physical timesheet
+let busy = false, loaded = false; // busy: a save is in flight; loaded: first status received
+const CFG_OK = typeof API !== 'undefined' && !API.includes('PASTE'); // API comes from config.js
 
-      const $ = (id) => document.getElementById(id);
-      const fmt = (ms) =>
-        new Date(ms).toLocaleTimeString([], {
-          hour: "numeric",
-          minute: "2-digit",
-        });
-      const dur = (m) =>
-        Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m";
-      const store = {
-        get: (k) => {
-          try {
-            return localStorage.getItem(k);
-          } catch (e) {
-            return null;
-          }
-        },
-        set: (k, v) => {
-          try {
-            localStorage.setItem(k, v);
-          } catch (e) {}
-        },
-        del: (k) => {
-          try {
-            localStorage.removeItem(k);
-          } catch (e) {}
-        },
-      };
+const $ = id => document.getElementById(id);
+const fmt = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayStr = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const lines = (ts, inAt, outAt) => 'Timesheet - ' + ts + '\nClock in - ' + fmt(inAt) + '\nClock out - ' + (outAt ? fmt(outAt) : '');
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+  del: k => { try { localStorage.removeItem(k); } catch (e) {} }
+};
 
-      // Timesheet reminder: appears on the last day (Sunday) of a sheet for the next one, and stays until ticked.
-      const md = (n) => {
-        const x = new Date(n * 864e5);
-        return x.getUTCMonth() + 1 + "/" + x.getUTCDate();
-      };
-      function target() {
-        const d = new Date();
-        const today =
-          Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
-        const start = ANCHOR + 14 * Math.floor((today - ANCHOR) / 14);
-        const s = today === start + 13 ? start + 14 : start;
-        return { key: "got-" + s, label: md(s) + " to " + md(s + 13) };
-      }
-      function remind() {
-        const t = target();
-        $("dates").textContent = "Write these dates on it: " + t.label;
-        $("got").checked = false;
-        $("remind").hidden = store.get(t.key) === "1";
-      }
-      $("got").onchange = (e) => {
-        if (e.target.checked) {
-          store.set(target().key, "1");
-          setTimeout(remind, 500);
-        }
-      };
-      remind();
-      setInterval(remind, 60000);
+// Timesheet reminder: appears on the last day (Sunday) of a sheet for the next one and stays until ticked.
+// Once ticked it shows as ticked for the rest of that day, then hides until the next reminder.
+const md = n => { const x = new Date(n * 864e5); return (x.getUTCMonth() + 1) + '/' + x.getUTCDate(); };
+function target() {
+  const d = new Date();
+  const today = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
+  const start = ANCHOR + 14 * Math.floor((today - ANCHOR) / 14);
+  const s = today === start + 13 ? start + 14 : start;
+  return { key: 'tick-' + s, label: md(s) + ' to ' + md(s + 13) };
+}
+let ticks = {}; // key -> the day it was ticked; the sheet's script is the master copy, shared by every device
+try { ticks = JSON.parse(store.get('ticks') || '{}'); } catch (e) {}
+function setTicks(t) { ticks = t || {}; store.set('ticks', JSON.stringify(ticks)); remind(); }
+function remind() {
+  const t = target(), done = ticks[t.key];
+  $('dates').textContent = 'Write these dates on it: ' + t.label;
+  $('got').checked = !!done;
+  $('remind').hidden = !!done && done !== dayStr();
+}
+$('got').onchange = async e => {
+  const key = target().key, day = e.target.checked ? dayStr() : '';
+  if (day) ticks[key] = day; else delete ticks[key];
+  setTicks(ticks);
+  const pin = store.get('pin');
+  if (!pin || !CFG_OK) return;
+  busy = true;
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify({ action: 'tick', pin, key, day }) });
+    const r = await res.json();
+    if (r.ticks) setTicks(r.ticks);
+  } catch (err) {} finally { busy = false; }
+};
+remind(); setInterval(remind, 60000);
 
-      function tick() {
-        $("clock").textContent = fmt(Date.now());
-      }
-      tick();
-      setInterval(tick, 1000);
+function tick() { $('clock').textContent = fmt(Date.now()); }
+tick(); setInterval(tick, 1000);
 
-      function show(msg, on) {
-        const s = $("status");
-        s.textContent = msg;
-        s.className = on ? "on" : "";
-      }
-      function setState(state) {
-        $("in").disabled = state === "in";
-        $("out").disabled = state === "out";
-      }
+function show(msg, on) { const s = $('status'); s.textContent = msg; s.className = on ? 'on' : ''; }
+function setState(state) { $('in').disabled = state === 'in'; $('out').disabled = state === 'out'; }
 
-      function apply(r) {
-        if (r.state === "in") {
-          setState("in");
-          show(
-            "Clocked in since " +
-              fmt(r.since) +
-              (r.ts ? ". Use timesheet " + r.ts + "." : ""),
-            true,
-          );
-        } else if (r.state === "out") {
-          setState("out");
-          show(
-            r.minutes != null
-              ? "Clocked out at " +
-                  fmt(r.at) +
-                  ". Shift: " +
-                  dur(r.minutes) +
-                  "."
-              : "Not clocked in",
-          );
-        } else {
-          if (r.error === "Wrong PIN") store.del("pin");
-          setState("");
-          show(
-            r.error === "Wrong PIN"
-              ? "Wrong PIN. Tap a button to try again."
-              : r.error || "Something went wrong",
-          );
-        }
-      }
+function apply(r) {
+  if (r.ticks) setTicks(r.ticks);
+  if (r.state === 'in') {
+    setState('in');
+    show(lines(r.ts, r.since), true);
+  } else if (r.state === 'out') {
+    setState('out');
+    show(r.at != null ? lines(r.ts, r.since, r.at) : 'Not clocked in');
+  } else {
+    if (r.error === 'Wrong PIN') store.del('pin');
+    setState(''); show(r.error === 'Wrong PIN' ? 'Wrong PIN. Tap a button to try again.' : (r.error || 'Something went wrong'));
+  }
+}
 
-      function ready() {
-        if (API.includes("PASTE")) {
-          show("Add your web app URL to index.html first.");
-          return false;
-        }
-        return true;
-      }
+function ready() {
+  if (!CFG_OK) { show('Add your web app URL to config.js first.'); return false; }
+  return true;
+}
 
-      async function send(action) {
-        if (!ready()) return;
-        let pin = store.get("pin");
-        if (!pin) {
-          pin = prompt("Enter your PIN");
-          if (!pin) return;
-          store.set("pin", pin);
-        }
-        $("in").disabled = $("out").disabled = true;
-        show("Saving…");
-        try {
-          const res = await fetch(API, {
-            method: "POST",
-            body: JSON.stringify({ action, pin }),
-          });
-          apply(await res.json());
-        } catch (e) {
-          setState("");
-          show(
-            "Could not reach the sheet. Check your connection and try again.",
-          );
-        }
-      }
+async function send(action) {
+  if (!ready()) return;
+  let pin = store.get('pin');
+  if (!pin) { pin = prompt('Enter your PIN'); if (!pin) return; store.set('pin', pin); }
+  $('in').disabled = $('out').disabled = true;
+  show('Saving…');
+  busy = true;
+  try {
+    const res = await fetch(API, { method: 'POST', body: JSON.stringify({ action, pin }) });
+    loaded = true; apply(await res.json());
+  } catch (e) {
+    setState(''); show('Could not reach the sheet. Check your connection and try again.');
+  } finally { busy = false; }
+}
 
-      async function load() {
-        if (!ready()) return;
-        const pin = store.get("pin");
-        if (!pin) return show("Tap a button to start.");
-        try {
-          const res = await fetch(API + "?pin=" + encodeURIComponent(pin));
-          apply(await res.json());
-        } catch (e) {
-          show("Could not reach the sheet.");
-        }
-      }
+// Reads the current state from the sheet. Runs on load, when you return to the tab, and every 30 seconds while it is open.
+async function load() {
+  if (busy || !ready()) return;
+  const pin = store.get('pin');
+  if (!pin) { if (!loaded) { setState(''); show('Tap a button to enter your PIN.'); } return; }
+  try {
+    const res = await fetch(API + '?pin=' + encodeURIComponent(pin) + '&t=' + Date.now(), { cache: 'no-store' });
+    const r = await res.json();
+    if (busy) return;
+    loaded = true; apply(r);
+  } catch (e) { if (!loaded) { setState(''); show('Could not reach the sheet.'); } }
+}
 
-      $("in").onclick = () => send("in");
-      $("out").onclick = () => send("out");
-      load();
-    </script>
-  </body>
+$('in').onclick = () => send('in');
+$('out').onclick = () => send('out');
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+window.addEventListener('focus', load);
+window.addEventListener('online', load);
+if (!store.get('pin') && CFG_OK) { // each device asks for the PIN once
+  const p = prompt('Enter your PIN to sync this device');
+  if (p) store.set('pin', p);
+}
+show('Loading…');
+load();
+</script>
+</body>
 </html>
