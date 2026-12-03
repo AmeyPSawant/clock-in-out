@@ -5,6 +5,9 @@ const TAB = "Timesheet";
 const TOTALS = "Totals";
 const AUTO_OUT_HOURS = 13; // forgot to clock out? the shift closes itself after this many hours
 const OFFICE_AHEAD = "TIME(0,8,28)"; // office card clock is 8 min 28 s ahead
+const LOG_TEMPLATE =
+  "Pool(pH - , Cl Br - ), Spa(pH - , Cl Br - ),\nPool Action - \nSpa Action - ";
+const DT_FORMAT = "mm/dd/yyyy h:mm:ss AM/PM"; // format for Clock in/out and Office clock in/out
 const ANCHOR = Date.UTC(2026, 10, 30) / 86400000; // Monday 11/30/2026: first day of a two-week physical timesheet
 
 // Run once (safe to run again): builds the tabs and the 10-minute auto clock-out timer.
@@ -30,6 +33,7 @@ function testSplit() {
   total_(label);
   const r = sh.getLastRow() + 1;
   sh.appendRow(rowValues_(r, start, label));
+  logCell_(sh, r);
   closeShift_(sh, r, new Date(midnight + 7 * 3600000));
 }
 
@@ -109,7 +113,7 @@ function sheet_() {
   }
   if (!sh) sh = ss.insertSheet(TAB);
   if (sh.getLastRow() === 0) {
-    sh.getRange(1, 1, 1, 7)
+    sh.getRange(1, 1, 1, 9)
       .setValues([
         [
           "Shift date",
@@ -119,15 +123,22 @@ function sheet_() {
           "Hours",
           "Timesheet",
           "Note",
+          "Office clock in",
+          "Office clock out",
         ],
       ])
       .setFontWeight("bold");
     sh.setFrozenRows(1);
     sh.getRange("A:A").setNumberFormat("mm/dd/yyyy");
-    sh.getRange("C:D").setNumberFormat("h:mm AM/PM");
+    sh.getRange("C:D").setNumberFormat(DT_FORMAT);
     sh.getRange("E:E").setNumberFormat("[h]:mm");
+    sh.getRange("H:I").setNumberFormat(DT_FORMAT);
     sh.setColumnWidths(1, 6, 110);
-    sh.setColumnWidth(7, 260);
+    sh.setColumnWidths(3, 2, 170);
+    sh.setColumnWidths(8, 2, 170);
+    sh.setColumnWidth(7, 350);
+
+    sh.getRange("G:G").setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
   }
   return sh;
 }
@@ -159,6 +170,26 @@ function total_(label) {
       "=SUMIF(" + TAB + "!F:F,A" + (n + 1) + "," + TAB + "!E:E)",
     ]);
   }
+}
+
+// Writes the pool/spa log template into column G of row r: bold labels, italic pH and Cl Br.
+function logCell_(sh, r) {
+  const rt = SpreadsheetApp.newRichTextValue().setText(LOG_TEMPLATE);
+  const mark = (words, style) =>
+    words.forEach((w) => {
+      for (
+        let i = LOG_TEMPLATE.indexOf(w);
+        i !== -1;
+        i = LOG_TEMPLATE.indexOf(w, i + w.length)
+      )
+        rt.setTextStyle(i, i + w.length, style);
+    });
+  mark(
+    ["Pool", "Spa", "Action"],
+    SpreadsheetApp.newTextStyle().setBold(true).build(),
+  );
+  mark(["pH", "Cl Br"], SpreadsheetApp.newTextStyle().setItalic(true).build());
+  sh.getRange(r, 7).setRichTextValue(rt.build());
 }
 
 function rowValues_(r, clockIn, label) {
@@ -205,11 +236,25 @@ function closeShift_(sh, row, end, note) {
     sh.getRange(r, 4).setValue(mid);
     r = sh.getLastRow() + 1;
     sh.appendRow(rowValues_(r, mid, label));
+    logCell_(sh, r);
     cur = mid;
   }
   if (note) {
-    const c = sh.getRange(r, 7);
-    c.setValue((c.getValue() ? c.getValue() + " | " : "") + note);
+    const c = sh.getRange(r, 7),
+      old = c.getRichTextValue();
+    const rt = SpreadsheetApp.newRichTextValue().setText(
+      (old.getText() ? old.getText() + "\n" : "") + note,
+    );
+    old
+      .getRuns()
+      .forEach((run) =>
+        rt.setTextStyle(
+          run.getStartIndex(),
+          run.getEndIndex(),
+          run.getTextStyle(),
+        ),
+      );
+    c.setRichTextValue(rt.build());
   }
   return r;
 }
@@ -249,6 +294,7 @@ function handle_(req) {
       total_(label);
       const r = sh.getLastRow() + 1;
       sh.appendRow(rowValues_(r, now, label));
+      logCell_(sh, r);
       return { state: "in", since: now.getTime(), ts: label };
     }
 
