@@ -93,7 +93,7 @@ function sheet_() {
     sh.setColumnWidths(1, 6, 110);
     sh.setColumnWidths(3, 2, 170);
     sh.setColumnWidths(8, 2, 170);
-    sh.setColumnWidth(7, 350);
+    sh.setColumnWidth(7, 400);
     
     sh.getRange('G:G').setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
   }
@@ -231,4 +231,29 @@ function autoClockOut() {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Hides the Timesheet rows of every timesheet that has a Received On date (Totals column D), and shows the rest.
+// Matches the Totals column A label against Timesheet column F.
+function hideReceived() {
+  const ss = SpreadsheetApp.getActive();
+  const t = ss.getSheetByName(TOTALS), sh = ss.getSheetByName(TAB);
+  if (!t || !sh || t.getLastRow() < 2 || sh.getLastRow() < 2) return;
+  const received = {};
+  t.getRange(2, 1, t.getLastRow() - 1, 4).getValues().forEach(r => { if (r[0] !== '' && r[3] !== '') received[r[0]] = true; });
+  const n = sh.getLastRow() - 1;
+  sh.showRows(2, n);
+  const labels = sh.getRange(2, 6, n, 1).getValues();
+  for (let i = 0; i < n; i++) {
+    if (!received[labels[i][0]]) continue;
+    let j = i;
+    while (j + 1 < n && received[labels[j + 1][0]]) j++;
+    sh.hideRows(i + 2, j - i + 1); // hide each run of rows with one call
+    i = j;
+  }
+}
+
+// Runs by itself when you edit a cell in the sheet; only the Totals tab matters here.
+function onEdit(e) {
+  if (e && e.range.getSheet().getName() === TOTALS) hideReceived();
 }
