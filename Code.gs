@@ -163,10 +163,7 @@ function total_(label) {
           .map((r) => r[0])
       : [];
   if (labels.indexOf(label) === -1) {
-    t.appendRow([
-      label,
-      "=SUMIF(" + TAB + "!F:F,A" + (n + 1) + "," + TAB + "!E:E)",
-    ]);
+    t.appendRow([label, `=SUMIF('${TAB}'!F:F,A${n + 1},'${TAB}'!E:E)`]);
   }
 }
 
@@ -200,7 +197,7 @@ function rowValues_(r, clockIn, label) {
     "=TEXT(A" + r + ',"ddd")',
     clockIn,
     "",
-    "=IF(D" + r + '="","",D' + r + "-C" + r + ")",
+    '=IF(OR(INDEX(C:C,ROW())="",INDEX(D:D,ROW())=""),"",MROUND(INDEX(D:D,ROW())-INDEX(C:C,ROW()),TIME(0,5,0)))',
     label,
     "",
     "=IF(C" + r + '="","",C' + r + "+" + OFFICE_AHEAD + ")",
